@@ -1,5 +1,5 @@
 # Cursor Rules
-Below is usage info on the initial round of .mdc rules for our project. These are built on widely available training materials, PRs, GH discussions and tons of trial and error. Use the phrases below to get the most out of these rules automatically. 
+Below is usage info on the initial round of .mdc rules (found in `.cursor/rules/*` for our project. These are built on widely available training materials, PRs, GH discussions and tons of trial and error. Use the phrases below to get the most out of these rules automatically. 
 
 This is a living idea that will change fast, and isn't perfect. Feel free to give feedback, bring new ideas and [open a PR](https://github.com/adobecom/express-milo/pulls) with updated info, new best practices or corrections as you find them.
 
