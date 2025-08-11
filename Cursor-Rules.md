@@ -14,7 +14,7 @@ This is a living idea that will change fast, and isn't perfect. Feel free to giv
 ### Explicit phrase-triggered
 - "Write my tests" → Unit Testing Standards: Unit test patterns, mocking, coverage thresholds, anti-patterns, setup.
 - "Generate Nala tests", "Write E2E tests", "Nala tests" → Nala E2E Test Generation Standards: Playwright-style E2E test scaffolds for blocks/pages, a11y/perf/responsive patterns.
-- "code review" (or sharing a diff) → Express-Milo Code Review Standards: Full multi-rule checklist and required review format; enforces performance, structure, a11y, file-size limits, mocks in tests.
+- "code review" (you can also share a diff or PR URL) → Express-Milo Code Review Standards: Full multi-rule checklist and required review format; enforces performance, structure, a11y, file-size limits, mocks in tests.
 - "create block", "new block", "optimize block", "block development" → Express-Milo Block Patterns: Author-first block design, standard `init(el)` pattern, resilient selectors, performance-by-phase.
 
 ### Performance-triggered (keywords: "performance", "Lighthouse", "PageSpeed", "Core Web Vitals", "LCP", "CLS", "INP", "TBT", "render-blocking", "slow", "optimize load")
