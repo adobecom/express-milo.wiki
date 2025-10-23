@@ -410,14 +410,14 @@ setupAccordionAnalytics(accordion, 'product-details');
 ### Constants Explained
 
 ```javascript
-const ANIMATION_DURATION = 250;  // Must match CSS transition
+const ANIMATION_DURATION = 300;  // Must match CSS transition
 const ANIMATION_BUFFER = 10;     // Safety margin for animation
 const SCROLL_THRESHOLD = 100;    // Pixels from top for auto-collapse
 const SCROLL_THROTTLE = 100;     // Milliseconds between scroll checks
 ```
 
 **Why these values?**
-- 250ms animation: Sweet spot for perceived smoothness vs. speed
+- 300ms animation: Design spec requirement, balances smoothness vs. speed
 - 10ms buffer: Accounts for browser timing variations
 - 100px threshold: Prevents accidental collapse near accordion
 - 100ms throttle: Balances responsiveness vs. performance (10fps)
@@ -429,15 +429,17 @@ const SCROLL_THROTTLE = 100;     // Milliseconds between scroll checks
   └─ .ax-accordion-item-container
       ├─ <button> .ax-accordion-item-title-container
       │   ├─ <span> .ax-accordion-item-title
-      │   └─ <div> .ax-accordion-item-icon
-      └─ <div> .ax-accordion-item-description [role="region"]
+      │   └─ <div> .ax-accordion-item-icon [aria-hidden="true"]
+      └─ <div> .ax-accordion-item-description [role="region" aria-hidden="true"]
           └─ <div> [content wrapper]
 ```
 
 **Key Points:**
-- Button and content are **siblings**, not parent/child
+- Button and content are **siblings**, not parent/child (WAI-ARIA pattern)
 - Button has `aria-controls` → content ID
 - Content has `aria-labelledby` → button ID
+- Icon has `aria-hidden="true"` (decorative, hidden from screen readers)
+- Content has `aria-hidden` that toggles with `aria-expanded` state
 - Wrapper div required for CSS Grid animation
 
 ### WeakMap Usage
@@ -588,7 +590,7 @@ cachedButtons.forEach(btn => {
 .content {
   display: grid;
   grid-template-rows: 0fr;
-  transition: grid-template-rows 250ms;
+  transition: grid-template-rows 300ms ease-out;
 }
 .content.open {
   grid-template-rows: 1fr; /* Actual content height */
@@ -608,6 +610,7 @@ Used for state restoration after rebuild:
 requestAnimationFrame(() => {
   requestAnimationFrame(() => {
     button.setAttribute('aria-expanded', 'true');
+    description.setAttribute('aria-hidden', 'false');
   });
 });
 ```
@@ -619,9 +622,9 @@ requestAnimationFrame(() => {
 
 **Frame Timeline:**
 ```
-Frame 1: DOM added (collapsed: 0fr)
+Frame 1: DOM added (collapsed: 0fr, aria-hidden="true")
 Frame 2: Browser measures layout
-Frame 3: aria-expanded="true" applied
+Frame 3: aria-expanded="true", aria-hidden="false" applied
 Frame 4-8: Transition animation (0fr → 1fr)
 ```
 
@@ -641,19 +644,28 @@ Follows [WAI-ARIA Authoring Practices 1.2](https://www.w3.org/WAI/ARIA/apg/patte
     aria-controls="panel-123"
     id="button-123"
   >
-    Section Title
+    <span>Section Title</span>
+    <!-- ✅ Decorative icon hidden from AT -->
+    <div class="ax-accordion-item-icon" aria-hidden="true"></div>
   </button>
   
-  <!-- ✅ Region landmark -->
+  <!-- ✅ Region landmark with proper hidden state -->
   <div
     role="region"
     aria-labelledby="button-123"
+    aria-hidden="true"
     id="panel-123"
   >
-    Content
+    <div>Content</div>
   </div>
 </div>
 ```
+
+**aria-hidden synchronization:**
+- Content starts with `aria-hidden="true"` (collapsed)
+- Toggles to `aria-hidden="false"` when `aria-expanded="true"`
+- Prevents screen readers from navigating to collapsed content
+- Synced automatically in click handlers and auto-collapse
 
 ### Screen Reader Announcements
 
@@ -673,6 +685,68 @@ Follows [WAI-ARIA Authoring Practices 1.2](https://www.w3.org/WAI/ARIA/apg/patte
 [Content is read]
 ```
 
+### Accessibility Improvements (v2.0.1)
+
+#### aria-hidden Management
+
+The accordion properly manages `aria-hidden` to improve screen reader experience:
+
+**Why it matters:**
+- Without `aria-hidden`, screen readers can navigate to collapsed content via landmarks
+- Users might hear "Region 1 of 5" for all panels even when collapsed
+- Content might be read in wrong order (button → hidden content → next button)
+
+**Implementation:**
+```javascript
+// Initial state (collapsed)
+itemDescription.setAttribute('aria-hidden', 'true');
+
+// On expand/collapse (synced with aria-expanded)
+const isExpanded = itemButton.getAttribute('aria-expanded') === 'true';
+itemButton.setAttribute('aria-expanded', !isExpanded);
+itemDescription.setAttribute('aria-hidden', isExpanded); // Toggles opposite
+
+// In auto-collapse on scroll-up
+expandedButtons.forEach((button) => {
+  button.setAttribute('aria-expanded', 'false');
+  const description = button.nextElementSibling;
+  if (description) {
+    description.setAttribute('aria-hidden', 'true');
+  }
+});
+
+// In state restoration after rebuild
+button.setAttribute('aria-expanded', 'true');
+if (description) {
+  description.setAttribute('aria-hidden', 'false');
+}
+```
+
+**Screen reader behavior:**
+- **Before:** "Section 1, button, collapsed. Region 1 of 5. Section 2, button..."
+- **After:** "Section 1, button, collapsed. Section 2, button..." ✅
+
+#### Decorative Icon Hiding
+
+Icons are purely visual indicators (+/−) and now hidden from assistive technology:
+
+```html
+<div class="ax-accordion-item-icon" aria-hidden="true"></div>
+```
+
+**Why:**
+- Screen readers would announce "graphic" or read SVG URLs
+- Adds noise without providing information
+- Button text already conveys all necessary information
+
+**Implementation:**
+```javascript
+const itemIcon = createTag('div', { 
+  class: 'ax-accordion-item-icon',
+  'aria-hidden': 'true' // Decorative only
+});
+```
+
 ### Keyboard Navigation
 
 | Key | Action |
@@ -688,10 +762,15 @@ Follows [WAI-ARIA Authoring Practices 1.2](https://www.w3.org/WAI/ARIA/apg/patte
 
 ```css
 .ax-accordion-item-title-container:focus {
-  outline: 2px solid #1473E6;
+  outline: 2px solid var(--color-info-accent);
   outline-offset: -2px;
 }
 ```
+
+**Design Token Usage:**
+- Uses `--color-info-accent` from `express/code/styles/styles.css`
+- Ensures consistent focus styling across Express
+- Value: `#5c5ce0` (Adobe Spectrum blue)
 
 **Focus visible on:**
 - Keyboard navigation (Tab)
@@ -747,10 +826,10 @@ npx playwright test nala/blocks/pdp-x-test-2/accordion.test.cjs --ui
 
 **Test Scenarios:**
 1. Single-expand logic (only one open at a time)
-2. Smooth transitions (200-300ms timing)
+2. Smooth transitions (300ms timing)
 3. Visual states (plus/minus icons)
 4. Keyboard navigation (Tab, Enter, Space)
-5. ARIA attributes (proper values, updates)
+5. ARIA attributes (proper values, updates, aria-hidden sync)
 6. Content display (hidden when collapsed)
 7. Auto-collapse (scroll back to top)
 8. State persistence (retains state on update)
@@ -784,7 +863,7 @@ requestAnimationFrame(() => {
 **Expected Results:**
 - Scroll: < 1ms per scroll event
 - Click: < 5ms to update ARIA attributes
-- Animation: 250ms total duration
+- Animation: 300ms total duration
 
 ---
 
@@ -807,8 +886,8 @@ await new Promise(resolve => {
 });
 
 // ✅ Check CSS timing matches JS
-// CSS: transition: grid-template-rows 250ms
-// JS: const ANIMATION_DURATION = 250;
+// CSS: transition: grid-template-rows 300ms ease-out
+// JS: const ANIMATION_DURATION = 300;
 
 // ✅ Content wrapper required
 const contentWrapper = createTag('div');
@@ -917,6 +996,33 @@ const SCROLL_THRESHOLD = 50; // Was 100
 new IntersectionObserver(..., { threshold: 0.5 }); // Was 0.1
 ```
 
+### aria-hidden Not Syncing
+
+**Symptom:** Screen reader announces collapsed content
+
+**Causes:**
+1. aria-hidden not set on initial creation
+2. aria-hidden not toggled in click handler
+3. aria-hidden missing in auto-collapse/restore logic
+
+**Solutions:**
+```javascript
+// ✅ Verify initial state
+const description = accordion.querySelector('.ax-accordion-item-description');
+console.log('Initial aria-hidden:', description.getAttribute('aria-hidden')); // Should be "true"
+
+// ✅ Check sync on click
+itemButton.addEventListener('click', () => {
+  const expanded = itemButton.getAttribute('aria-expanded');
+  const hidden = itemDescription.getAttribute('aria-hidden');
+  console.log('Synced?', expanded === 'true' && hidden === 'false');
+});
+
+// ✅ Verify in all toggle locations
+// Look for: itemDescription.setAttribute('aria-hidden', ...)
+// Should be in: click handler, auto-collapse, state restoration
+```
+
 ---
 
 ## Advanced Topics
@@ -941,6 +1047,12 @@ Override CSS variables or classes:
 .my-accordion .ax-accordion-item-description {
   transition: grid-template-rows 500ms ease-out; /* Slower */
 }
+
+/* Custom focus indicator */
+.my-accordion .ax-accordion-item-title-container:focus {
+  outline: 3px solid var(--my-focus-color);
+  outline-offset: 2px;
+}
 ```
 
 ### Multiple Expand Mode
@@ -956,6 +1068,7 @@ itemButton.addEventListener('click', () => {
   // Keep only this:
   const isExpanded = itemButton.getAttribute('aria-expanded') === 'true';
   itemButton.setAttribute('aria-expanded', isExpanded ? 'false' : 'true');
+  itemDescription.setAttribute('aria-hidden', isExpanded ? 'true' : 'false');
 });
 ```
 
@@ -1018,8 +1131,9 @@ If migrating from an older accordion:
 <div class="ax-accordion-item-container">
   <button aria-expanded="false" aria-controls="panel-1" id="button-1">
     <span class="title">Title</span>
+    <div class="icon" aria-hidden="true"></div>
   </button>
-  <div role="region" aria-labelledby="button-1" id="panel-1">
+  <div role="region" aria-labelledby="button-1" aria-hidden="true" id="panel-1">
     <div>Content</div>
   </div>
 </div>
@@ -1034,6 +1148,16 @@ If migrating from an older accordion:
 .ax-accordion-item-title-container[aria-expanded="true"] + .ax-accordion-item-description { }
 ```
 
+**Update JavaScript:**
+```javascript
+// Old
+button.classList.toggle('open');
+
+// New
+button.setAttribute('aria-expanded', 'true');
+description.setAttribute('aria-hidden', 'false');
+```
+
 ---
 
 ## Best Practices
@@ -1044,19 +1168,20 @@ If migrating from an older accordion:
 - Let browser handle keyboard navigation
 - Keep content under 500 lines for optimal performance
 - Use semantic HTML in content (headings, lists, etc.)
+- Always sync `aria-hidden` with `aria-expanded`
+- Set `aria-hidden="true"` on decorative icons
 
 ❌ **DON'T:**
-- Manually manipulate `aria-expanded` (use API methods)
+- Manually manipulate `aria-expanded` or `aria-hidden` (use API methods)
 - Remove accordion without cleanup (memory leak)
 - Add tabindex to buttons (already focusable)
 - Nest accordions (bad UX, performance issues)
 - Use very large content (>5000 lines) without lazy loading
+- Forget to hide decorative elements from screen readers
 
 ---
 
 ## Support & Contributing
-
-**Documentation:** See `ACCORDION_WIKI.md` for technical details
 
 **Issues:** Report bugs or request features in GitHub Issues
 
@@ -1068,7 +1193,14 @@ If migrating from an older accordion:
 
 ## Changelog
 
-### v2.0.0 (Current)
+### v2.0.1 (Current) - October 2025
+- ✅ **A11y:** Added `aria-hidden` toggling for collapsed content panels
+- ✅ **A11y:** Added `aria-hidden="true"` to decorative icon
+- ✅ **CSS:** Replaced hardcoded focus color with `--color-info-accent` token
+- ✅ **Docs:** Fixed typo "gauranteed" → "guaranteed"
+- ✅ **Animation:** Updated timing to 300ms ease-out per design spec
+
+### v2.0.0 - October 2025
 - ✅ Semantic HTML with `<button>` elements
 - ✅ Performance optimizations (throttle, caching, Intersection Observer)
 - ✅ Memory leak fixes (WeakMap, proper cleanup)
@@ -1084,5 +1216,5 @@ If migrating from an older accordion:
 
 **Last Updated:** October 2025  
 **Maintainer:** Express Milo Team  
-**Version:** 2.0.0
+**Version:** 2.0.1
 
